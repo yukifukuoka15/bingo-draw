@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#191713">
+<title>BINGO 抽選</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: system-ui, "Yu Gothic UI", sans-serif;
+    background: #191713;
+    color: #fff5da;
+    --gold: #ffcb65;
+    --rim: #b97537;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    min-height: 100svh;
+    background: radial-gradient(ellipse at 50% 44%, #593019, #281d17 52%, #191713 85%);
+  }
+  header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 16px clamp(12px, 4vw, 56px);
+    gap: 8px;
+  }
+  button {
+    font: inherit;
+    font-weight: 700;
+    border: 1px solid #f4c57b60;
+    border-radius: 100px;
+    padding: 10px 16px;
+    background: #211913;
+    color: inherit;
+    cursor: pointer;
+  }
+  button:hover { background: #4c2e1e; }
+  button:focus-visible { outline: 3px solid #fff1a9; outline-offset: 4px; }
+  #history { grid-area: 1 / 1; justify-self: start; }
+  #exit { grid-area: 1 / 3; justify-self: end; min-width: 44px; font-size: 22px; line-height: 1; }
+  #count { grid-area: 1 / 2; font-variant-numeric: tabular-nums; color: #f7dbaa; white-space: nowrap; }
+  main { display: grid; justify-items: center; gap: clamp(8px, 1.4svh, 22px); padding: 0 14px 20px; text-align: center; }
+  h1 {
+    font-family: Georgia, serif;
+    font-size: min(19vw, 12svh);
+    letter-spacing: .08em;
+    line-height: .95;
+    margin: 8px 0 0;
+    color: var(--gold);
+    text-shadow: 0 4px #732f15, 0 8px 24px #0008;
+  }
+  .stage { --size: min(80vw, 61svh); width: 100%; height: calc(var(--size) + 38px); display: grid; place-items: center; position: relative; }
+  .machine { position: relative; width: var(--size); align-self: start; margin-top: 6px; }
+  .cage {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border: 6px solid var(--rim);
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 22%, #ffe5a33d, #37170cb5 65%, #1b0d08);
+    box-shadow: 0 0 0 2px #ffd998, inset 0 0 25px #140904, 0 12px 35px #0008;
+  }
+  .wires {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    border-radius: 50%;
+    background: repeating-linear-gradient(0deg, transparent 0 9%, #ffc57492 9.3% 10%, #673815 10% 10.7%);
+  }
+  .wires::before, .wires::after { content: ""; position: absolute; inset: 0 19%; border: 2px solid #ffcd849e; border-radius: 50%; }
+  .wires::after { inset: 0 39%; }
+  .axle { position: absolute; z-index: 3; inset: 47% -9% auto; height: 7%; border-radius: 12px; background: linear-gradient(#ffe0a6, #9f592d 55%, #60331d); }
+  .hub { position: absolute; z-index: 4; inset: 43% 43% auto; aspect-ratio: 1; border-radius: 50%; border: 2px solid #e8b876; background: radial-gradient(circle, #57301b 20%, #e5a655 24% 38%, #9b5530 65%); }
+  .stand { position: absolute; inset: 55% 21% -25px; border: 8px solid #976035; border-top: 0; border-radius: 0 0 16px 16px; }
+  .stand::after { content: ""; position: absolute; inset: auto -18% -11px; height: 12px; background: linear-gradient(#a26639, #50301c); border-radius: 8px; }
+  .orbit { position: absolute; inset: 0; }
+  .ball {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: #2a190e;
+    background: radial-gradient(circle at 31% 24%, #fffdf1, var(--ball, #ffcb65) 34%, #ba7035 100%);
+    box-shadow: inset -4px -6px 12px #6d290b55, 0 4px 10px #0007;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+  }
+  .orbit .ball { position: absolute; left: var(--x); top: var(--y); width: 19%; aspect-ratio: 1; font-size: calc(var(--size) * .072); }
+  .spinning .wires { animation: rotate .66s linear infinite; }
+  .spinning .orbit { animation: tumble .78s linear infinite; }
+  .spinning .orbit .ball { animation: bounce .27s ease-in-out infinite alternate; animation-delay: var(--delay); }
+  @keyframes rotate { to { transform: rotate(360deg); } }
+  @keyframes tumble { 50% { transform: translateY(-25%) rotate(185deg); } to { transform: rotate(360deg); } }
+  @keyframes bounce { to { transform: translate(25%, -40%) rotate(50deg); } }
+  #result {
+    width: calc(var(--size) * .96);
+    aspect-ratio: 1;
+    font-size: calc(var(--size) * .53);
+    line-height: 1;
+    border: 7px solid #fff4c5;
+    animation: reveal .54s cubic-bezier(.18,.82,.31,1.2) both;
+    box-shadow: 0 0 65px #ffba536a, inset -10px -18px 40px #a94f315f;
+  }
+  @keyframes reveal { from { opacity: 0; transform: translateY(30px) scale(.5) rotate(-18deg); } }
+  #status { margin: 0; min-height: 1.5em; color: #f6d8a7; }
+  #primary { min-width: min(100%, 220px); background: var(--gold); color: #2d190b; padding: 11px clamp(16px, 4vw, 42px); font-size: clamp(16px, 2.6svh, 32px); }
+  @media (max-height: 650px) {
+    .stage { --size: min(80vw, 50svh); }
+  }
+  #primary:hover { background: #ffe09a; }
+  #primary:disabled { opacity: .6; cursor: wait; }
+  kbd { margin-left: 7px; border: 1px solid #55311450; border-radius: 5px; padding: 2px 5px; font-size: .8em; }
+  dialog { color: inherit; background: #2d2119; border: 1px solid #ad7d48; border-radius: 20px; width: min(calc(100% - 24px), 640px); padding: clamp(16px, 4vw, 30px); max-height: 85svh; }
+  dialog::backdrop { background: #100a07bb; }
+  .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h2 { margin: 0; font-size: 1.4rem; }
+  #history-dialog {
+    width: 90vw;
+    max-width: 90vw;
+    height: 90svh;
+    max-height: 90svh;
+    padding: clamp(12px, 2vw, 30px);
+  }
+  #history-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(clamp(52px, 7vw, 110px), 1fr));
+    gap: clamp(8px, 1vw, 16px);
+    padding: 0;
+    list-style: none;
+  }
+  #history-list .ball {
+    width: 100%;
+    max-width: 120px;
+    aspect-ratio: 1;
+    font-size: clamp(30px, 4.4vw, 66px);
+    line-height: 1;
+  }
+  .actions { display: flex; justify-content: end; gap: 8px; flex-wrap: wrap; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <button id="history" type="button">抽選履歴</button>
+  <span id="count" hidden></span>
+  <button id="exit" type="button" aria-label="ゲームを終了" title="ゲームを終了" hidden>×</button>
+</header>
+<main>
+  <h1>BINGO</h1>
+  <div class="stage">
+    <div class="machine" id="machine" aria-hidden="true">
+      <div class="stand"></div>
+      <div class="cage"><div class="orbit" id="balls"></div><div class="wires"></div></div>
+      <div class="axle"></div><div class="hub"></div>
+    </div>
+    <div class="ball" id="result" hidden aria-hidden="true"></div>
+  </div>
+  <p id="status" role="status"></p>
+  <button id="primary" type="button"><span id="action-label">ゲームを始める</span><kbd>Enter</kbd></button>
+</main>
+<dialog id="history-dialog" aria-labelledby="history-title">
+  <div class="dialog-head">
+    <h2 id="history-title">抽選履歴</h2>
+    <form method="dialog"><button>閉じる</button></form>
+  </div>
+  <p id="history-note"></p>
+  <ol id="history-list" aria-label="抽選順"></ol>
+</dialog>
+<dialog id="exit-dialog" aria-labelledby="exit-title">
+  <h2 id="exit-title">ゲームを終了しますか？</h2>
+  <p>終了後も、新しいゲームを始めるまでは抽選履歴を確認できます。</p>
+  <form method="dialog" class="actions">
+    <button value="cancel" autofocus>続ける</button>
+    <button value="end">終了する</button>
+  </form>
+</dialog>
+<script>
+  const total = 75;
+  const groupColors = ['#f48363', '#ffcc6b', '#8bd8c4', '#a8c9ff', '#f4a4c4'];
+  const positions = [[16,58], [36,64], [58,62], [70,49], [50,77], [26,77], [45,47], [28,42]];
+  const byId = id => document.getElementById(id);
+  const machine = byId('machine');
+  const result = byId('result');
+  const status = byId('status');
+  const primary = byId('primary');
+  const exit = byId('exit');
+  const historyDialog = byId('history-dialog');
+  const exitDialog = byId('exit-dialog');
+  const drawn = [];
+  let remaining = [];
+  let state = 'start';
+
+  function paintBall(ball, number) {
+    ball.style.setProperty('--ball', groupColors[Math.floor((number - 1) / 15)]);
+    ball.textContent = number;
+  }
+
+  function makeBall(tag, number) {
+    const ball = document.createElement(tag);
+    ball.className = 'ball';
+    paintBall(ball, number);
+    return ball;
+  }
+
+  function renderMachine() {
+    const preview = state === 'ready' ? remaining : [8, 22, 35, 47, 63, 56, 14, 70];
+    byId('balls').replaceChildren(...positions.slice(0, preview.length).map(([x, y], index) => {
+      const ball = makeBall('span', preview[Math.floor(index * preview.length / Math.min(positions.length, preview.length))]);
+      ball.style.setProperty('--x', x + '%');
+      ball.style.setProperty('--y', y + '%');
+      ball.style.setProperty('--delay', -index * .03 + 's');
+      return ball;
+    }));
+  }
+
+  function render() {
+    const labels = {
+      start: ['ゲームを始める', ''],
+      ready: ['ガラガラを回す', ''],
+      spinning: ['数字を出す', ''],
+      result: ['ガラガラに戻る', '出た数字は ' + drawn.at(-1) + ' です'],
+      finished: ['新しいゲームを始める', 'すべての数字が出ました'],
+      ended: ['新しいゲームを始める', 'ゲームを終了しました']
+    };
+    const [buttonLabel, message] = labels[state];
+    byId('action-label').textContent = buttonLabel;
+    status.textContent = message;
+    result.hidden = state !== 'result';
+    machine.hidden = state === 'result';
+    machine.classList.toggle('spinning', state === 'spinning');
+    exit.hidden = ['start', 'ended', 'finished'].includes(state);
+    const count = byId('count');
+    count.hidden = state === 'start';
+    count.textContent = drawn.length + ' / ' + total;
+    if (state === 'ready' || state === 'start') renderMachine();
+    if (state === 'finished' || state === 'ended') byId('balls').replaceChildren();
+  }
+
+  function confirmDraw(index) {
+    const [number] = remaining.splice(index, 1);
+    drawn.push(number);
+    paintBall(result, number);
+    state = 'result';
+    render();
+    if (historyDialog.open) renderHistory();
+  }
+
+  function advance() {
+    if (state === 'ready') {
+      state = 'spinning';
+      render();
+      return;
+    }
+    if (state === 'spinning') {
+      confirmDraw(Math.floor(Math.random() * remaining.length));
+      return;
+    }
+    if (state === 'result') {
+      state = remaining.length ? 'ready' : 'finished';
+    } else {
+      drawn.length = 0;
+      remaining = Array.from({ length: total }, (_, index) => index + 1);
+      state = 'ready';
+    }
+    render();
+  }
+
+  function renderHistory() {
+    byId('history-note').textContent = drawn.length ? '抽選順 · ' + drawn.length + '個' : 'まだ数字は出ていません。';
+    byId('history-list').replaceChildren(...drawn.map(number => makeBall('li', number)));
+  }
+  primary.addEventListener('click', () => {
+    advance();
+    primary.blur();
+  });
+  byId('history').addEventListener('click', () => {
+    renderHistory();
+    historyDialog.showModal();
+  });
+  exit.addEventListener('click', () => {
+    exitDialog.returnValue = 'cancel';
+    exitDialog.showModal();
+  });
+  exitDialog.addEventListener('close', () => {
+    if (exitDialog.returnValue !== 'end') return;
+    state = 'ended';
+    render();
+    primary.focus();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || historyDialog.open || exitDialog.open) return;
+    if (event.target instanceof Element && event.target.matches('button:focus-visible') && event.target !== primary) return;
+    event.preventDefault();
+    if (!event.repeat) advance();
+  });
+  render();
+</script>
+</body>
+</html>
